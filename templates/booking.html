@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Book {{ car.brand }} {{ car.model }} - LuxeDrive{% endblock %}
+
+{% block content %}
+<div class="booking-page">
+    <div class="wrap">
+        <div class="page-head" style="padding-top:0">
+            <h1>Book Your <span class="grad-text">Car</span></h1>
+            <p>Complete the details to confirm your booking</p>
+        </div>
+
+        <div class="booking-layout">
+            <!-- CAR SUMMARY -->
+            <div class="booking-car-summary">
+                <div class="summary-img">
+                    <img src="{{ url_for('static', filename='cars/' + car.image_file) }}"
+                         alt="{{ car.brand }} {{ car.model }}">
+                </div>
+                <div class="summary-info">
+                    <h2>{{ car.year }} {{ car.brand }} {{ car.model }}</h2>
+                    <div class="summary-specs">
+                        <div class="spec-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16"/><path d="M3 21h16"/></svg> {{ car.fuel_type }}</div>
+                        <div class="spec-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg> {{ car.seats }} Seats</div>
+                        <div class="spec-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg> {{ car.transmission }}</div>
+                        <div class="spec-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.82z"/></svg> {{ car.car_type }}</div>
+                    </div>
+                    <p class="summary-desc">{{ car.description }}</p>
+                    <div class="base-rate">
+                        <span>Base Rate</span>
+                        <strong>PKR {{ "{:,.0f}".format(car.price_per_day) }} / day</strong>
+                    </div>
+                </div>
+
+                <!-- COST CALCULATOR -->
+                <div class="cost-breakdown" id="costBreakdown" style="display:none;">
+                    <h3>Cost Breakdown</h3>
+                    <div class="cost-row"><span>Subtotal</span><span id="costSubtotal">-</span></div>
+                    <div class="cost-row discount"><span>Discount</span><span id="costDiscount">-</span></div>
+                    <div class="cost-row"><span>Tax (5%)</span><span id="costTax">-</span></div>
+                    <div class="cost-row total"><span>TOTAL</span><span id="costTotal">-</span></div>
+                    <p class="discount-note" id="discountNote"></p>
+                </div>
+            </div>
+
+            <!-- BOOKING FORM -->
+            <div class="booking-form-wrap">
+                <form method="POST" action="{{ url_for('booking', car_id=car.car_id) }}" class="booking-form">
+                    <h3>Your Trip Details</h3>
+                    <div class="form-group">
+                        <label>Pickup Date</label>
+                        <input type="date" name="start_date" id="startDate"
+                               min="{{ now_date }}" required
+                               onchange="updateCost()">
+                    </div>
+                    <div class="form-group">
+                        <label>Return Date</label>
+                        <input type="date" name="end_date" id="endDate"
+                               min="{{ now_date }}" required
+                               onchange="updateCost()">
+                    </div>
+                    <div class="form-group">
+                        <label>Pickup Location</label>
+                        <select name="pickup_location" required>
+                            <option value="">-- Select City --</option>
+                            <option>Islamabad</option>
+                            <option>Lahore</option>
+                            <option>Karachi</option>
+                            <option>Rawalpindi</option>
+                            <option>Faisalabad</option>
+                            <option>Multan</option>
+                            <option>Peshawar</option>
+                            <option>Quetta</option>
+                            <option>Layyah</option>
+                        </select>
+                    </div>
+                    <div class="booking-terms">
+                        <input type="checkbox" id="terms" required>
+                        <label for="terms">I agree to the rental terms and conditions</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full btn-lg">
+                        Confirm Booking
+                    </button>
+                </form>
+
+                <div class="booking-notes">
+                    <p><span class="note-ico">%</span><span><strong>5% discount</strong> for 3+ days</span></p>
+                    <p><span class="note-ico">%</span><span><strong>15% discount</strong> for 7+ days</span></p>
+                    <p><span class="note-ico">&#10003;</span><span>Free cancellation before pickup</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const carId = {{ car.car_id }};
+const pricePerDay = {{ car.price_per_day }};
+
+function updateCost() {
+    const start = document.getElementById('startDate').value;
+    const end = document.getElementById('endDate').value;
+
+    if (!start || !end) return;
+
+    const startDate = new Date(start);
+    const endDate = new Date(end);
+    const days = Math.round((endDate - startDate) / (1000 * 60 * 60 * 24));
+
+    if (days <= 0) return;
+
+    fetch(`/calculate_cost?car_id=${carId}&days=${days}`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) return;
+            document.getElementById('costBreakdown').style.display = 'block';
+            document.getElementById('costSubtotal').textContent = `PKR ${data.subtotal.toLocaleString()}`;
+            document.getElementById('costDiscount').textContent = `- PKR ${data.discount.toLocaleString()}`;
+            document.getElementById('costTax').textContent = `PKR ${data.tax.toLocaleString()}`;
+            document.getElementById('costTotal').textContent = `PKR ${data.total.toLocaleString()}`;
+
+            const note = document.getElementById('discountNote');
+            if (days >= 7) note.textContent = '15% weekly discount applied!';
+            else if (days >= 3) note.textContent = '5% discount applied!';
+            else note.textContent = '';
+        });
+}
+</script>
+{% endblock %}

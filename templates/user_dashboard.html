@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard - LuxeDrive{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+    <div class="wrap">
+        <div class="dashboard-header">
+            <div>
+                <h1>Welcome, <span class="grad-text">{{ user.username }}</span></h1>
+                <p class="dashboard-sub">Manage your bookings and account here.</p>
+            </div>
+            <a href="{{ url_for('cars') }}" class="btn btn-primary">+ Book a Car</a>
+        </div>
+
+        <!-- STATS -->
+        <div class="user-stats">
+            <div class="stat-card">
+                <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/></svg></div>
+                <div class="stat-info">
+                    <div class="stat-val">{{ bookings|length }}</div>
+                    <div class="stat-lbl">Total Bookings</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></div>
+                <div class="stat-info">
+                    <div class="stat-val">{{ bookings|selectattr('status','equalto','confirmed')|list|length }}</div>
+                    <div class="stat-lbl">Confirmed</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg></div>
+                <div class="stat-info">
+                    <div class="stat-val">{{ bookings|selectattr('status','equalto','cancelled')|list|length }}</div>
+                    <div class="stat-lbl">Cancelled</div>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.82z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor"/></svg></div>
+                <div class="stat-info">
+                    <div class="stat-val">PKR {{ "{:,.0f}".format(bookings|selectattr('status','equalto','confirmed')|sum(attribute='total_amount')) }}</div>
+                    <div class="stat-lbl">Total Spent</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOOKINGS TABLE -->
+        <div class="dashboard-section">
+            <h2 class="section-title">My Bookings</h2>
+
+            {% if bookings %}
+            <div class="bookings-grid">
+                {% for b in bookings %}
+                <div class="booking-card status-{{ b.status }}">
+                    <div class="booking-car-img">
+                        <img src="{{ url_for('static', filename='cars/' + b.image_file) }}"
+                             alt="{{ b.brand }} {{ b.model }}" loading="lazy">
+                    </div>
+                    <div class="booking-info">
+                        <div class="booking-car-name">{{ b.year }} {{ b.brand }} {{ b.model }}</div>
+                        <div class="booking-dates">
+                            <span>{{ b.start_date }}</span>
+                            <span>&rarr;</span>
+                            <span>{{ b.end_date }}</span>
+                            <span class="booking-days">({{ b.total_days }} days)</span>
+                        </div>
+                        <div class="booking-location">{{ b.pickup_location }}</div>
+                        <div class="booking-footer">
+                            <div class="booking-amount">PKR {{ "{:,.0f}".format(b.total_amount) }}</div>
+                            <span class="booking-status status-badge-{{ b.status }}">{{ b.status|upper }}</span>
+                            {% if b.status == 'confirmed' %}
+                            <a href="{{ url_for('cancel_booking', booking_id=b.booking_id) }}"
+                               class="btn btn-danger btn-xs"
+                               onclick="return confirm('Cancel this booking?')">Cancel</a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <h3>No Bookings Yet</h3>
+                <p>Browse our fleet and book your first car!</p>
+                <a href="{{ url_for('cars') }}" class="btn btn-primary">Browse Cars</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
