@@ -45,6 +45,7 @@
             <!-- BOOKING FORM -->
             <div class="booking-form-wrap">
                 <form method="POST" action="{{ url_for('booking', car_id=car.car_id) }}" class="booking-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <h3>Your Trip Details</h3>
                     <div class="form-group">
                         <label>Pickup Date</label>

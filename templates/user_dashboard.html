@@ -69,9 +69,7 @@
                             <div class="booking-amount">PKR {{ "{:,.0f}".format(b.total_amount) }}</div>
                             <span class="booking-status status-badge-{{ b.status }}">{{ b.status|upper }}</span>
                             {% if b.status == 'confirmed' %}
-                            <a href="{{ url_for('cancel_booking', booking_id=b.booking_id) }}"
-                               class="btn btn-danger btn-xs"
-                               onclick="return confirm('Cancel this booking?')">Cancel</a>
+                            <form method="POST" action="{{ url_for('cancel_booking', booking_id=b.booking_id) }}" style="display:inline" onsubmit="return confirm('Cancel this booking?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-danger btn-xs">Cancel</button></form>
                             {% endif %}
                         </div>
                     </div>

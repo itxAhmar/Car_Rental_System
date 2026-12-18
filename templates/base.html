@@ -38,7 +38,7 @@
                     <a href="{{ url_for('user_dashboard') }}" class="nav-link">Dashboard</a>
                 {% endif %}
                 <a href="{{ url_for('profile') }}" class="nav-link nav-user">{{ session.get('username', 'Profile') }}</a>
-                <a href="{{ url_for('logout') }}" class="btn btn-outline btn-sm nav-cta">Logout</a>
+                <form method="POST" action="{{ url_for('logout') }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-outline btn-sm nav-cta">Logout</button></form>
             {% else %}
                 <a href="{{ url_for('login') }}" class="nav-link">Login</a>
                 <a href="{{ url_for('register') }}" class="btn btn-primary btn-sm nav-cta">Get Started</a>

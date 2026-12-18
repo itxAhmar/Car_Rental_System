@@ -29,6 +29,7 @@
             <p class="auth-sub">Already have an account? <a href="{{ url_for('login') }}">Login here</a></p>
 
             <form method="POST" action="{{ url_for('register') }}" class="auth-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label>Full Name</label>
                     <input type="text" name="username" placeholder="Your full name" required>

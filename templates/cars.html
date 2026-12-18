@@ -48,11 +48,8 @@
                             </div>
                             <div class="car-actions">
                                 {% if admin_view is defined and admin_view %}
-                                    <a href="{{ url_for('toggle_car', car_id=car.car_id) }}" class="btn btn-warning btn-sm">
-                                        {{ 'Disable' if car.is_available else 'Enable' }}
-                                    </a>
-                                    <a href="{{ url_for('delete_car', car_id=car.car_id) }}" class="btn btn-danger btn-sm"
-                                       onclick="return confirm('Delete {{ car.brand }} {{ car.model }}?')">Delete</a>
+                                    <form method="POST" action="{{ url_for('toggle_car', car_id=car.car_id) }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-warning btn-sm">{{ 'Disable' if car.is_available else 'Enable' }}</button></form>
+                                    <form method="POST" action="{{ url_for('delete_car', car_id=car.car_id) }}" style="display:inline" onsubmit="return confirm('Delete {{ car.brand }} {{ car.model }}?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-danger btn-sm">Delete</button></form>
                                 {% elif car.is_available %}
                                     {% if session.get('user_id') %}
                                         <a href="{{ url_for('booking', car_id=car.car_id) }}" class="btn btn-primary btn-sm">Book Now</a>

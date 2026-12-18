@@ -8,7 +8,12 @@ from datetime import datetime, date
 from abc import ABC, abstractmethod
 import os
 
-DB_PATH = os.path.join(os.path.dirname(__file__), 'database.db')
+def db_path():
+    return os.environ.get('DATABASE_PATH') or os.path.join(
+        os.path.dirname(__file__), 'database.db')
+
+
+DB_PATH = db_path()  # kept for compatibility; prefer db_path()
 
 
 # ============================================================
@@ -28,7 +33,7 @@ class BaseModel(ABC):
 
     @staticmethod
     def get_connection():
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(db_path(), timeout=10)
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -248,9 +253,33 @@ class BookingModel(BaseModel):
     def get_amount(self):
         return self.__total_amount
 
+    @staticmethod
+    def has_overlap(car_id, start_date, end_date, conn=None):
+        """True if a confirmed/pending booking overlaps [start, end).
+        Adjacent ranges (one ends the day the next starts) do not overlap."""
+        own = conn is None
+        conn = conn or BaseModel.get_connection()
+        try:
+            row = conn.execute(
+                """SELECT 1 FROM bookings WHERE car_id=?
+                   AND status IN ('confirmed','pending')
+                   AND start_date < ? AND ? < end_date LIMIT 1""",
+                (car_id, end_date, start_date)).fetchone()
+            return row is not None
+        finally:
+            if own:
+                conn.close()
+
     def save(self):
         conn = self.get_connection()
         try:
+            # BEGIN IMMEDIATE takes the write lock before the overlap
+            # check, so two concurrent requests cannot both pass it.
+            conn.execute("BEGIN IMMEDIATE")
+            if BookingModel.has_overlap(self.car_id, self.start_date,
+                                        self.end_date, conn=conn):
+                conn.rollback()
+                return False
             conn.execute(
                 """INSERT INTO bookings 
                 (user_id, car_id, start_date, end_date, pickup_location, 
@@ -331,7 +360,7 @@ class BookingModel(BaseModel):
 # ============================================================
 
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(db_path(), timeout=10)
     c = conn.cursor()
 
     c.execute('''CREATE TABLE IF NOT EXISTS users (

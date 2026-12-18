@@ -29,6 +29,7 @@
             <p class="auth-sub">Don&rsquo;t have an account? <a href="{{ url_for('register') }}">Register here</a></p>
 
             <form method="POST" action="{{ url_for('login') }}" class="auth-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label>Email Address</label>
                     <input type="email" name="email" placeholder="your@email.com" required>
@@ -43,10 +44,7 @@
             <div class="auth-divider">or</div>
 
             <div class="demo-credentials">
-                <p class="demo-title">Demo Credentials</p>
-                <div class="demo-item">
-                    <strong>Admin:</strong> admin@carrental.com / admin123
-                </div>
+                <p class="demo-title">New here?</p>
                 <div class="demo-item">
                     <strong>User:</strong> Register a new account
                 </div>

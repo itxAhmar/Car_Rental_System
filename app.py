@@ -3,14 +3,38 @@ app.py - Main Flask Application
 Car Rental Management System
 """
 
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, abort
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date
-from models import UserModel, CarModel, BookingModel, init_db
+from models import UserModel, CarModel, BookingModel, init_db, db_path
+import hmac
 import os
+import secrets
 
 app = Flask(__name__)
-app.secret_key = 'car_rental_secret_key_2024'
+_secret = os.environ.get('SECRET_KEY')
+if not _secret and os.environ.get('FLASK_ENV') == 'production':
+    raise RuntimeError('SECRET_KEY environment variable is required in production')
+# Random per-process fallback: sessions reset on restart, never a known value.
+app.secret_key = _secret or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax')
+
+
+def csrf_token():
+    if 'csrf_token' not in session:
+        session['csrf_token'] = secrets.token_urlsafe(32)
+    return session['csrf_token']
+
+
+app.jinja_env.globals['csrf_token'] = csrf_token
+
+
+@app.before_request
+def csrf_protect():
+    if request.method == 'POST':
+        sent = request.form.get('csrf_token', '')
+        if not sent or not hmac.compare_digest(sent, session.get('csrf_token', '')):
+            abort(400, 'CSRF token missing or invalid')
 
 # Initialize database on startup
 with app.app_context():
@@ -102,8 +126,8 @@ def register():
             flash('All fields are required!', 'danger')
             return render_template('register.html')
 
-        if len(password) < 6:
-            flash('Password must be at least 6 characters!', 'danger')
+        if len(password) < 8:
+            flash('Password must be at least 8 characters!', 'danger')
             return render_template('register.html')
 
         existing = UserModel.find_by_email(email)
@@ -150,7 +174,7 @@ def login():
     return render_template('login.html')
 
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])
 def logout():
     session.clear()
     flash('Logged out successfully!', 'info')
@@ -205,7 +229,9 @@ def booking(car_id):
         return redirect(url_for('cars'))
 
     if not car['is_available']:
-        flash('This car is not available!', 'warning')
+        # is_available is now only an admin enable/disable switch;
+        # real availability is calculated from booking date ranges.
+        flash('This car is currently disabled by the admin!', 'warning')
         return redirect(url_for('cars'))
 
     if request.method == 'POST':
@@ -243,12 +269,15 @@ def booking(car_id):
                 status='confirmed'
             )
 
-            if booking_obj.save():
-                CarModel.update_availability(car_id, 0)
+            if BookingModel.has_overlap(car_id, start_date, end_date):
+                flash('This car is already booked for part of those dates. '
+                      'Please choose different dates.', 'warning')
+                return render_template('booking.html', car=car, now_date=date.today().strftime('%Y-%m-%d'))
+            if booking_obj.save():  # re-checks overlap transactionally
                 flash(f'Booking confirmed! Total: PKR {cost["total"]:,.0f}', 'success')
                 return redirect(url_for('user_dashboard'))
             else:
-                flash('Booking failed! Try again.', 'danger')
+                flash('Those dates were just taken. Please choose different dates.', 'danger')
 
         except ValueError:
             flash('Invalid date format!', 'danger')
@@ -273,7 +302,7 @@ def calculate_cost():
     return jsonify(cost)
 
 
-@app.route('/cancel_booking/<int:booking_id>')
+@app.route('/cancel_booking/<int:booking_id>', methods=['POST'])
 @login_required
 def cancel_booking(booking_id):
     bookings = BookingModel.get_user_bookings(session['user_id'])
@@ -285,14 +314,14 @@ def cancel_booking(booking_id):
 
     # Get car_id from this booking
     conn = __import__('sqlite3').connect(
-        os.path.join(os.path.dirname(__file__), 'database.db')
+        db_path()
     )
     row = conn.execute("SELECT car_id, status FROM bookings WHERE booking_id=?", (booking_id,)).fetchone()
     conn.close()
 
     if row and row[1] != 'cancelled':
         BookingModel.update_status(booking_id, 'cancelled')
-        CarModel.update_availability(row[0], 1)
+        # No global flag to flip: cancelling frees exactly its date range.
         flash('Booking cancelled!', 'info')
     else:
         flash('Cannot cancel this booking!', 'warning')
@@ -329,14 +358,23 @@ def admin_cars():
 @admin_required
 def add_car():
     if request.method == 'POST':
+        try:
+            year = int(request.form.get('year', 2024))
+            price = float(request.form.get('price_per_day', 0))
+            seats = int(request.form.get('seats', 5))
+            if not (1990 <= year <= 2100 and price > 0 and 1 <= seats <= 20):
+                raise ValueError
+        except (TypeError, ValueError):
+            flash('Invalid car details: check year, price and seats.', 'danger')
+            return redirect(url_for('admin_dashboard'))
         car = CarModel(
             brand=request.form.get('brand', '').strip(),
             model=request.form.get('model', '').strip(),
-            year=int(request.form.get('year', 2024)),
+            year=year,
             car_type=request.form.get('car_type', 'Sedan'),
-            price_per_day=float(request.form.get('price_per_day', 0)),
+            price_per_day=price,
             fuel_type=request.form.get('fuel_type', 'Petrol'),
-            seats=int(request.form.get('seats', 5)),
+            seats=seats,
             transmission=request.form.get('transmission', 'Automatic'),
             description=request.form.get('description', '').strip(),
             image_file=request.form.get('image_file', 'car1.jpg').strip()
@@ -359,7 +397,7 @@ def add_car():
                            bookings=BookingModel.get_all_bookings()[:10])
 
 
-@app.route('/admin/delete_car/<int:car_id>')
+@app.route('/admin/delete_car/<int:car_id>', methods=['POST'])
 @admin_required
 def delete_car(car_id):
     car = CarModel.find_by_id(car_id)
@@ -370,7 +408,7 @@ def delete_car(car_id):
     return redirect(url_for('admin_dashboard'))
 
 
-@app.route('/admin/toggle_car/<int:car_id>')
+@app.route('/admin/toggle_car/<int:car_id>', methods=['POST'])
 @admin_required
 def toggle_car(car_id):
     car = CarModel.find_by_id(car_id)
@@ -380,7 +418,7 @@ def toggle_car(car_id):
     return redirect(url_for('admin_dashboard'))
 
 
-@app.route('/admin/update_booking/<int:booking_id>/<status>')
+@app.route('/admin/update_booking/<int:booking_id>/<status>', methods=['POST'])
 @admin_required
 def update_booking_status(booking_id, status):
     if status in ['confirmed', 'cancelled', 'completed', 'pending']:
@@ -406,13 +444,13 @@ def admin_users():
                            bookings=BookingModel.get_all_bookings()[:10])
 
 
-@app.route('/admin/make_admin/<int:user_id>')
+@app.route('/admin/make_admin/<int:user_id>', methods=['POST'])
 @admin_required
 def make_admin(user_id):
     user_data = UserModel.find_by_id(user_id)
     if user_data:
         conn = __import__('sqlite3').connect(
-            os.path.join(os.path.dirname(__file__), 'database.db')
+            db_path()
         )
         new_status = 0 if user_data['is_admin'] else 1
         conn.execute("UPDATE users SET is_admin=? WHERE user_id=?", (new_status, user_id))
@@ -427,18 +465,28 @@ def make_admin(user_id):
 # ============================================================
 
 def create_admin():
-    """Create default admin account"""
+    """Create the first admin only from ADMIN_EMAIL/ADMIN_PASSWORD env vars.
+
+    There is deliberately no default admin account or known password.
+    """
+    email = os.environ.get('ADMIN_EMAIL', '').strip()
+    password = os.environ.get('ADMIN_PASSWORD', '')
+    if not email or not password:
+        print('No ADMIN_EMAIL/ADMIN_PASSWORD set: skipping admin creation.')
+        return
+    if len(password) < 10:
+        raise RuntimeError('ADMIN_PASSWORD must be at least 10 characters')
     import sqlite3 as sq
-    conn = sq.connect(os.path.join(os.path.dirname(__file__), 'database.db'))
-    existing = conn.execute("SELECT * FROM users WHERE email='admin@carrental.com'").fetchone()
+    conn = sq.connect(db_path())
+    existing = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
     if not existing:
-        hashed = generate_password_hash('admin123')
         conn.execute(
             "INSERT INTO users (username, email, password_hash, is_admin, created_at) VALUES (?,?,?,?,?)",
-            ('Admin', 'admin@carrental.com', hashed, 1, datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+            ('Admin', email, generate_password_hash(password), 1,
+             datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
         )
         conn.commit()
-        print("✅ Admin created: admin@carrental.com / admin123")
+        print(f'Admin created for {email}')
     conn.close()
 
 
@@ -449,7 +497,5 @@ def create_admin():
 if __name__ == '__main__':
     init_db()
     create_admin()
-    print("🚗 Car Rental System Started!")
-    print("🔑 Admin Login: admin@carrental.com / admin123")
-    print("🌐 Open: http://127.0.0.1:5000")
-    app.run(debug=True)
+    print("Car Rental System Started! Open: http://127.0.0.1:5000")
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')
